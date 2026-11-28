@@ -5,6 +5,13 @@ on:
     branches:
       - main
       - develop
+  repository_dispatch:
+    # Sent by CometVisu/CometVisu after new documentation was published
+    types: [cometvisu-docs]
+  schedule:
+    # Fallback: pick up new CometVisu documentation even if the dispatch above
+    # is not configured.
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -26,6 +33,14 @@ jobs:
           submodules: recursive
           fetch-depth: 0
 
+      - name: Update CometVisu submodule
+        # Demo and API viewer are built from the current CometVisu develop branch.
+        # The pinned submodule commit is only a fallback for local development:
+        # without this step they would freeze at whatever commit was last pinned.
+        run: |
+          git submodule update --remote --checkout cometvisu
+          git -C cometvisu log -1 --format='Using CometVisu revision %H (%cs)'
+
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
         with:
@@ -39,15 +54,6 @@ jobs:
           cache: 'npm'
           cache-dependency-path: cometvisu/package-lock.json
 
-      - name: Setup Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-
-      - name: Install Python dependencies
-        run: |
-          pip install -r cometvisu/utils/requirements.txt
-
       - name: Build CometVisu Demo
         run: |
           cd cometvisu
@@ -56,26 +62,81 @@ jobs:
           npx qx deploy --clean -t build -f=false --source-maps --save-source-in-map -o ../static/demo
           cp ../static/demo/resource/demo/visu_config_demo-tile.xml ../static/demo/resource/config/visu_config.xml
 
-      - name: Build CometVisu Documentation
+      - name: Build CometVisu API viewer
         run: |
           cd cometvisu
-          VERSION=`./cv doc --get-version`
-          VERSION_PATH=`./cv doc --get-target-version`
-          ./cv doc -l de --doc-dir ../static/docs -f --target-version=${VERSION_PATH}
-          ./cv doc -l en --doc-dir ../static/docs -f --target-version=${VERSION_PATH}
-          CV_VERSION=$VERSION npx qx deploy --clean -t build --set apiviewer=true -f=false -o ../static/api
-          ./cv doc --process-versions --doc-dir ../static/docs/
+          CV_VERSION=$(node -p "require('./package.json').version") npx qx deploy --clean -t build --set apiviewer=true -f=false -o ../static/api
+
+      - name: Fetch documentation from CometVisu gh-pages
+        # The manual is built and published by the CometVisu repository: `develop`
+        # pushes create `<version>-dev` directories, releases create the immutable
+        # `<major>.<minor>.<patch>` directories. Nothing is ever deleted there, so
+        # already published versions keep their content. Only the Sphinx manual is
+        # mirrored here - demo and API viewer are built from the submodule above.
+        run: |
+          rm -rf /tmp/cv-docs
+          git clone --quiet --depth 1 --filter=blob:none --sparse \
+            --branch gh-pages https://github.com/CometVisu/CometVisu.git /tmp/cv-docs
+          cd /tmp/cv-docs
+          git sparse-checkout set --no-cone 'de/*/manual' 'en/*/manual' '/de/versions.json' '/en/versions.json'
+          cd -
+          mkdir -p static/docs
+          cp -a /tmp/cv-docs/de /tmp/cv-docs/en static/docs/
+          # drop the symlinks from gh-pages (latest/develop), they are recreated below
+          find static/docs -mindepth 2 -maxdepth 2 -type l -delete
+          # drop everything that is not a full version directory (e.g. legacy 1.0 / 1.1)
+          for lang in de en; do
+            for dir in static/docs/"$lang"/*/; do
+              version=$(basename "$dir")
+              printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-dev)?$' || rm -rf "$dir"
+            done
+          done
+          ls -1 static/docs/en static/docs/de
+
+      - name: Alias latest released documentation
+        # The homepage links to the version independent path `docs/<lang>/latest`.
+        # Point it to the newest release; development versions stay reachable via
+        # their explicit `-dev` directory and the version selector.
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import re
+          import shutil
+
+          docs = pathlib.Path("static/docs")
+          for lang_dir in (docs / "en", docs / "de"):
+              versions = [
+                  p.name
+                  for p in lang_dir.iterdir()
+                  if p.is_dir() and re.fullmatch(r"\d+\.\d+\.\d+(-dev)?", p.name)
+              ]
+              if not versions:
+                  raise SystemExit(f"no documentation versions found in {lang_dir}")
+              releases = [v for v in versions if not v.endswith("-dev")]
+              if not releases:
+                  # happens while a new version scheme is being rolled out
+                  print(f"::warning::no released documentation found in {lang_dir}, using {versions}")
+              candidates = releases or versions
+              candidates.sort(key=lambda v: tuple(int(p) for p in v.split("-")[0].split(".")))
+              latest = candidates[-1]
+              link = lang_dir / "latest"
+              if link.is_symlink() or link.is_file():
+                  link.unlink()
+              elif link.is_dir():
+                  shutil.rmtree(link)
+              link.symlink_to(latest)
+              print(f"{lang_dir}: latest -> {latest}")
+          PY
 
       - name: Fix documentation navigation links for GitHub Pages
         run: python3 scripts/fix_docs_navigation.py static/docs
 
       - name: Resolve documentation version symlinks
-        # `cv doc --process-versions` creates real symlinks (e.g. static/docs/de/latest -> 1.0)
-        # to point "latest"/"develop" at the current version directory. Newer Hugo releases
-        # (>=0.162) intentionally drop symlinked entries when reading directories for security
-        # reasons, so they no longer get copied into `public/` during the static build.
-        # Replace the symlinks with real directory copies so they survive the Hugo build
-        # regardless of the Hugo version used.
+        # The `latest` alias points to the newest released documentation directory.
+        # Newer Hugo releases (>=0.162) intentionally drop symlinked entries when
+        # reading directories for security reasons, so they would not get copied into
+        # `public/` during the static build. Replace the symlink with a real directory
+        # copy so it survives the Hugo build regardless of the Hugo version used.
         run: |
           find static/docs -type l | while read -r link; do
             target=$(readlink -f "$link")

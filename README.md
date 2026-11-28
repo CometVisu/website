@@ -36,12 +36,20 @@ choco install hugo-extended
 # Im website Verzeichnis
 cd website
 
+# CometVisu-Submodul auf den aktuellen develop-Stand bringen
+git submodule update --remote cometvisu
+
 # Entwicklungsserver starten
 hugo server -D
 
 # Oder mit Live-Reload und Draft-Posts
 hugo server -D --navigateToChanged
 ```
+
+Hinweis: `static/docs`, `static/demo` und `static/api` werden erst im CI befüllt.
+Die Dokumentation wird dabei nicht hier gebaut, sondern aus dem `gh-pages`-Branch
+von CometVisu/CometVisu gespiegelt (siehe Deployment); Demo und API-Viewer werden
+aus dem Submodul gebaut.
 
 Die Website ist dann unter `http://localhost:1313/` erreichbar.
 
@@ -137,13 +145,29 @@ Once merged and deployed, the new post automatically shows up at the top of the 
 
 ## Deployment
 
-Die Website wird automatisch über GitHub Actions deployed, wenn Änderungen in den `website/` Ordner gepusht werden.
+Die Website wird automatisch über GitHub Actions deployed:
+- bei Änderungen im `website/`-Ordner,
+- wenn CometVisu/CometVisu neue Dokumentation veröffentlicht (`repository_dispatch` mit `cometvisu-docs`),
+- als Fallback alle 6 Stunden,
+- manuell über "Run workflow".
+
+### Dokumentation
+
+Die Handbücher werden **nicht** in diesem Repo gebaut. Sie stammen aus dem `gh-pages`-Branch von CometVisu/CometVisu, wo sie bei jedem Push auf `develop`/`master` neu erzeugt werden. Der Workflow spiegelt nur die `manual`-Verzeichnisse und `versions.json` nach `static/docs`:
+
+- `/docs/<sprache>/<major>.<minor>.<patch>/manual/…` – freigegebene Releases; diese Verzeichnisse werden in CometVisu nie gelöscht und behalten ihren Inhalt (bei einer erneuten Veröffentlichung derselben Version werden sie überschrieben)
+- `/docs/<sprache>/<major>.<minor>.<patch>-dev/manual/…` – Entwicklungsstand des `develop`-Branches; ältere `-dev`-Versionen bleiben als Linkziel erhalten, stehen aber nicht mehr in der Versionsliste
+- `/docs/<sprache>/latest/manual/…` – Kopie der neuesten freigegebenen Version (Ziel des Homepage-Links)
+
+Die Versionsliste (`versions.json`) wird von CometVisu erzeugt (`cv doc --process-versions`) und enthält alle Releases plus die aktuelle Entwicklungsversion. Neue Versionen (1.2.0, 2.0.0, …) brauchen keine Anpassung in diesem Repo.
+
+Demo und API-Viewer werden weiterhin aus dem CometVisu-Submodul (Spitze von `develop`) gebaut.
 
 ### Manuelles Deployment
 
 1. Stelle sicher, dass GitHub Pages für das Repository aktiviert ist
 2. Setze die Source auf "GitHub Actions"
-3. Push Änderungen auf den `main` oder `develop` Branch
+3. Push Änderungen auf den `main` oder `develop` Branch oder starte den Workflow manuell
 
 ## Bilder hinzufügen
 
