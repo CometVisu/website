@@ -7,8 +7,8 @@ title = 'CometVisu - Smarthome Visualization'
   description = "Flexible, customizable smarthome visualization for KNX, OpenHAB and more"
   author = "CometVisu Team"
   githubRepo = "https://github.com/CometVisu/CometVisu"
-  # Version path depends on CometVisu submodule branch: "latest" for master, "develop" for develop
-  versionPath = "develop"
+  # Version alias for the homepage demo and API.
+  versionPath = "latest"
   docsBaseUrl = "https://www.cometvisu.org"
 
 [languages]
@@ -63,9 +63,3 @@ title = 'CometVisu - Smarthome Visualization'
   [[module.mounts]]
     source = "static"
     target = "static"
-  [[module.mounts]]
-    source = "static/docs/de/1.0"
-    target = "static/docs/de/latest"
-  [[module.mounts]]
-    source = "static/docs/en/1.0"
-    target = "static/docs/en/latest"

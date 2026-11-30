@@ -7,6 +7,9 @@ Diese Website wird mit [Hugo](https://gohugo.io/) generiert und über GitHub Pag
 ### Voraussetzungen
 
 - [Hugo Extended](https://gohugo.io/installation/) (Version 0.120.0 oder höher)
+- Für Handbücher, Demos und APIs zusätzlich Git, Node.js 24 mit npm sowie
+  Python 3.11 mit `venv`, pip und der Systembibliothek Enchant (für PyEnchant).
+  Der erste Build benötigt Netzwerkzugriff und ausreichend Speicherplatz.
 
 #### Installation auf verschiedenen Systemen
 
@@ -44,6 +47,22 @@ hugo server -D --navigateToChanged
 ```
 
 Die Website ist dann unter `http://localhost:1313/` erreichbar.
+
+Für eine vollständige Vorschau einschließlich aller konfigurierten
+CometVisu-Versionen:
+
+```bash
+make check
+make versions   # baut Handbücher, Demos und APIs
+make serve
+```
+
+`make all` baut anschließend auch die statische Website. `make docs`, `make demo`
+und `make api` sind Aliase für denselben vollständigen Versions-Build. Git-Objekte
+und Build-Ergebnisse werden unter `.build/` zwischengespeichert;
+`make clean-cache` entfernt den Cache. `make versions` ersetzt die generierten
+Verzeichnisse `static/docs`, `static/demo` und `static/api` vollständig.
+`make clean` entfernt diese Verzeichnisse und `public/`.
 
 ### Produktion-Build erstellen
 
@@ -138,6 +157,27 @@ Once merged and deployed, the new post automatically shows up at the top of the 
 ## Deployment
 
 Die Website wird automatisch über GitHub Actions deployed, wenn Änderungen in den `website/` Ordner gepusht werden.
+
+### Dokumentation mehrerer Branches
+
+Der Deployment-Workflow baut die deutschen und englischen Handbücher der in
+`scripts/docs-branches.json` aufgeführten CometVisu-Branches. `master` und
+`develop` müssen enthalten sein; weitere Branches können als `release-1.x`
+hinzugefügt werden. `release-0.x` wird nicht unterstützt. Liefern `master` und
+ein Release-Branch dasselbe Versionsverzeichnis, wird der Release-Branch
+übersprungen. Andere Versionskonflikte führen zu einem Fehler.
+
+Der Workflow fragt die aktuellen Branch-Commits bei jedem Lauf ab und läuft
+zusätzlich täglich. Handbücher, Demo und API werden aus demselben Commit pro
+Branch gebaut und gecacht. Bei Cache-Verlust werden sie erneut gebaut. Die
+Ausgabe liegt unter `static/docs/{de,en}/<version>/manual/`,
+`static/demo/<version>/` und `static/api/<version>/`. Für alle drei gibt es
+zusätzlich die Aliase `latest` (master) und `develop`. Die bisherigen URLs
+`/demo/` und `/api/` leiten zur Entwicklerversion weiter. Die Startseite nutzt
+für Demo und API den in `hugo.toml` konfigurierten `versionPath`.
+
+Lokal verwendet `make versions` denselben Build-Ablauf und dieselbe
+Branch-Liste wie der Workflow. Es wird kein CometVisu-Submodule benötigt.
 
 ### Manuelles Deployment
 

@@ -6,6 +6,12 @@ on:
       - main
       - develop
   workflow_dispatch:
+  repository_dispatch:
+    # Sent by CometVisu/CometVisu after new documentation was published
+    types: [cometvisu-docs]
+  schedule:
+    # Run daily at midnight UTC
+    - cron: '0 0 * * *'
 
 permissions:
   contents: read
@@ -17,14 +23,82 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  docs-branches:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.branches.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fetch documentation branch heads
+        id: branches
+        run: |
+          git init "$RUNNER_TEMP/cometvisu"
+          git -C "$RUNNER_TEMP/cometvisu" remote add origin https://github.com/CometVisu/CometVisu.git
+          matrix=$(python3 scripts/select_docs_branches.py "$RUNNER_TEMP/cometvisu" scripts/docs-branches.json)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  docs:
+    needs: docs-branches
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.docs-branches.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore branch build for this commit
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            static/docs/de/${{ matrix.path }}
+            static/docs/en/${{ matrix.path }}
+            static/demo/${{ matrix.path }}
+            static/api/${{ matrix.path }}
+          key: branch-build-v1-${{ matrix.branch }}-${{ matrix.sha }}-${{ hashFiles('.github/workflows/website.yml', 'scripts/build_branch.sh') }}
+      - name: Checkout CometVisu branch revision
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: CometVisu/CometVisu
+          ref: ${{ matrix.sha }}
+          path: docs-source
+          submodules: recursive
+      - uses: actions/setup-node@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: docs-source/package-lock.json
+      - uses: actions/setup-python@v6
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.11'
+      - name: Install build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          pip install -r docs-source/utils/requirements.txt
+          npm ci --prefix docs-source
+      - name: Build documentation, demo and API
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          bash scripts/build_branch.sh docs-source static "${{ matrix.branch }}" "${{ matrix.path }}"
+      - name: Upload branch build
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-${{ matrix.path }}
+          path: |
+            static/docs/de/${{ matrix.path }}
+            static/docs/en/${{ matrix.path }}
+            static/demo/${{ matrix.path }}
+            static/api/${{ matrix.path }}
+          if-no-files-found: error
+
   build:
+    needs: [docs-branches, docs]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          submodules: recursive
-          fetch-depth: 0
 
       - name: Setup Hugo
         uses: peaceiris/actions-hugo@v3
@@ -32,57 +106,22 @@ jobs:
           hugo-version: 'latest'
           extended: true
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: cometvisu/package-lock.json
-
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
-      - name: Install Python dependencies
-        run: |
-          pip install -r cometvisu/utils/requirements.txt
+      - name: Download branch builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: docs-*
+          path: static
+          merge-multiple: true
 
-      - name: Build CometVisu Demo
-        run: |
-          cd cometvisu
-          npm ci
-          sed -i 's/"qx.globalErrorHandling": true,/"qx.globalErrorHandling": false,/g' compile.json
-          npx qx deploy --clean -t build -f=false --source-maps --save-source-in-map -o ../static/demo
-          cp ../static/demo/resource/demo/visu_config_demo-tile.xml ../static/demo/resource/config/visu_config.xml
-
-      - name: Build CometVisu Documentation
-        run: |
-          cd cometvisu
-          VERSION=`./cv doc --get-version`
-          VERSION_PATH=`./cv doc --get-target-version`
-          ./cv doc -l de --doc-dir ../static/docs -f --target-version=${VERSION_PATH}
-          ./cv doc -l en --doc-dir ../static/docs -f --target-version=${VERSION_PATH}
-          CV_VERSION=$VERSION npx qx deploy --clean -t build --set apiviewer=true -f=false -o ../static/api
-          ./cv doc --process-versions --doc-dir ../static/docs/
-
-      - name: Fix documentation navigation links for GitHub Pages
-        run: python3 scripts/fix_docs_navigation.py static/docs
-
-      - name: Resolve documentation version symlinks
-        # `cv doc --process-versions` creates real symlinks (e.g. static/docs/de/latest -> 1.0)
-        # to point "latest"/"develop" at the current version directory. Newer Hugo releases
-        # (>=0.162) intentionally drop symlinked entries when reading directories for security
-        # reasons, so they no longer get copied into `public/` during the static build.
-        # Replace the symlinks with real directory copies so they survive the Hugo build
-        # regardless of the Hugo version used.
-        run: |
-          find static/docs -type l | while read -r link; do
-            target=$(readlink -f "$link")
-            echo "Resolving symlink $link -> $target"
-            rm "$link"
-            cp -a "$target" "$link"
-          done
+      - name: Assemble versions and aliases
+        env:
+          MATRIX: ${{ needs.docs-branches.outputs.matrix }}
+        run: python3 scripts/assemble_versions.py static "$MATRIX"
 
       - name: Setup Pages
         id: pages

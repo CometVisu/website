@@ -82,13 +82,13 @@
                         </svg>
                     </button>
                 </div>
-                <a href="{{ "demo/" | relURL }}" target="_blank" rel="noopener" class="showcase-fullscreen" title="Open fullscreen">
+                <a href="{{ printf "demo/%s/" $version | relURL }}" target="_blank" rel="noopener" class="showcase-fullscreen" title="Open fullscreen">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
                     </svg>
                 </a>
             </div>
-            <div class="showcase-content demo-lazy-container" data-demo-url="{{ "demo/" | relURL }}" data-size="desktop">
+            <div class="showcase-content demo-lazy-container" data-demo-url="{{ printf "demo/%s/" $version | relURL }}" data-size="desktop">
                 <img src="{{ "images/tile-demo.png" | relURL }}" alt="CometVisu Tile Demo" class="showcase-img demo-placeholder-img">
                 <div class="demo-click-overlay">
                     <div class="play-button">
@@ -274,7 +274,7 @@
                     <li><a href="https://github.com/CometVisu/CometVisu/releases" target="_blank">Downloads</a></li>
                     <li><a href="https://github.com/CometVisu/CometVisu/blob/develop/ChangeLog" target="_blank">Changelog</a></li>
                     <li><a href="https://github.com/CometVisu/CometVisu/blob/develop/DEVELOPMENT.md" target="_blank">Development</a></li>
-                    <li><a href="{{ "api/" | relURL }}" target="_blank">API Reference</a></li>
+                    <li><a href="{{ printf "api/%s/" $version | relURL }}" target="_blank">API Reference</a></li>
                 </ul>
             </div>
         </div>

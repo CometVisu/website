@@ -16,6 +16,8 @@ Thumbs.db
 .idea/
 .vscode/
 
+__pycache__/
+
 # Hugo cache
 .hugo_build.lock
 
@@ -23,4 +25,7 @@ Thumbs.db
 static/demo/
 static/docs/
 static/api/
+.build/
+# Existing checkouts from before the submodule was removed
+cometvisu/
 TODO.md
