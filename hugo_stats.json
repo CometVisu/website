@@ -32,6 +32,7 @@
       "script",
       "section",
       "span",
+      "strong",
       "svg",
       "time",
       "title",
@@ -149,6 +150,7 @@
     "ids": [
       "angaben-gemäß--5-tmg",
       "backends",
+      "cometvisu-100",
       "contact",
       "copyright",
       "customization",
@@ -157,6 +159,8 @@
       "external-links",
       "externe-links",
       "features",
+      "fragen-oder-feedback",
+      "getting-100",
       "github-pages",
       "haftung-für-inhalte",
       "haftung-für-links",
@@ -166,9 +170,13 @@
       "liability-for-content",
       "liability-for-links",
       "privacy",
+      "questions-or-feedback",
       "responsible-for-content-according-to--55-abs-2-rstv",
+      "so-bekommt-ihr-die-100",
       "urheberrecht",
-      "verantwortlich-für-den-inhalt-nach--55-abs-2-rstv"
+      "verantwortlich-für-den-inhalt-nach--55-abs-2-rstv",
+      "was-ist-neu",
+      "whats-new"
     ]
   }
 }
